@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stanza aria</title>
+<meta name="theme-color" content="#1f4fd1">
+<meta name="description" content="Legge via Bluetooth i valori del sensore aria stanza-aria.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#14181d;--muted:#566070;--line:#dfe3e8;--accent:#1f4fd1;--warn:#8a5a00;--warnbg:#fff4d6}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1317;--card:#171c22;--ink:#eef1f5;--muted:#9aa5b4;--line:#28303a;--accent:#86a8ff;--warn:#f1c76a;--warnbg:#2c2410}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:16px}
+h1{font-size:1.15rem;margin:4px 0 12px;font-weight:650}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:11px 18px;background:var(--accent);color:#fff;cursor:pointer;min-height:44px}
+@media (prefers-color-scheme:dark){button{color:#0b1020}}
+button.sec{background:transparent;color:var(--accent);border:1px solid var(--line)}
+#stato{color:var(--muted);font-size:.92rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+#hero{display:flex;gap:16px;align-items:center}
+#iaq{font-size:3.4rem;font-weight:750;line-height:1;min-width:5.2ch;text-align:center;border-radius:14px;padding:14px 10px;background:#999;color:#fff;transition:background .3s}
+#fascia{font-size:1.15rem;font-weight:650}
+#sub{color:var(--muted);font-size:.9rem}
+#avviso{display:none;background:var(--warnbg);color:var(--warn);border-radius:10px;padding:10px 12px;font-size:.92rem;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.tile b{display:block;font-size:1.45rem;font-weight:700}
+.tile span{color:var(--muted);font-size:.85rem}
+svg{width:100%;height:150px;display:block}
+.nota{color:var(--muted);font-size:.82rem;margin-top:8px}
+#nosupporto{display:none;background:var(--warnbg);color:var(--warn);border-radius:10px;padding:12px;margin-bottom:12px}
+</style>
+</head>
+<body>
+<main>
+<h1>Stanza aria</h1>
+<div id="nosupporto">Questo browser non supporta il Bluetooth web. Usa Chrome o Edge su Android, Windows o Linux (non funziona su iPhone).</div>
+<div class="bar">
+  <button id="connetti">Collega l'Atom</button>
+  <button id="demo" class="sec">Prova con dati finti</button>
+  <span id="stato">Non collegato</span>
+</div>
+<div id="avviso"></div>
+<div class="card" id="hero">
+  <div id="iaq">--</div>
+  <div><div id="fascia">In attesa dei dati</div><div id="sub">IAQ (indice di qualità dell'aria)</div></div>
+</div>
+<div class="grid">
+  <div class="tile"><b id="t">--</b><span>Temperatura</span></div>
+  <div class="tile"><b id="rh">--</b><span>Umidità</span></div>
+  <div class="tile"><b id="co2">--</b><span>CO2 equivalente (stima)</span></div>
+  <div class="tile"><b id="voc">--</b><span>VOC equivalente (stima)</span></div>
+  <div class="tile"><b id="p">--</b><span>Pressione</span></div>
+  <div class="tile"><b id="up">--</b><span>Acceso da</span></div>
+</div>
+<div class="card" style="margin-top:12px">
+  <div style="font-weight:650;margin-bottom:6px">Andamento IAQ (ultimi minuti)</div>
+  <svg id="grafico" viewBox="0 0 600 150" preserveAspectRatio="none" role="img" aria-label="Grafico dell'IAQ"></svg>
+  <div class="nota">La pagina registra solo mentre è aperta e collegata. Per lo storico c'è il file aria-log.csv sul PC.</div>
+</div>
+<div class="nota">CO2 e VOC sono stime ricavate dal sensore di gas, non misure dirette. L'IAQ è relativo all'ambiente: guarda soprattutto come cambia.</div>
+</main>
+<script>
+const SERVIZIO = "8f1c0001-6a3d-4c2e-9b7a-5d4e3c2b1a00";
+const CARATT = "8f1c0002-6a3d-4c2e-9b7a-5d4e3c2b1a00";
+const BANDE = [
+  [50, "Eccellente", "#1f9d55", "#ffffff"],
+  [100, "Buona", "#8bc34a", "#142108"],
+  [150, "Leggermente inquinata", "#f2c200", "#2b2200"],
+  [200, "Mediamente inquinata", "#f28c1b", "#2b1600"],
+  [250, "Molto inquinata", "#d8362f", "#ffffff"],
+  [350, "Gravemente inquinata", "#8e3fb5", "#ffffff"],
+  [Infinity, "Estrema", "#5a1a1a", "#ffffff"]
+];
+const $ = id => document.getElementById(id);
+let dispositivo = null, caratt = null, timer = null, storico = [], demoTimer = null, tentativi = 0;
+
+if (!navigator.bluetooth) $("nosupporto").style.display = "block";
+
+function fascia(v) { return BANDE.find(b => v <= b[0]); }
+
+function mostra(d) {
+  const f = fascia(d.IAQ);
+  $("iaq").textContent = Math.round(d.IAQ);
+  $("iaq").style.background = f[2]; $("iaq").style.color = f[3];
+  $("fascia").textContent = f[1];
+  $("t").textContent = d.T.toFixed(1) + " °C";
+  $("rh").textContent = d.RH.toFixed(0) + " %";
+  $("co2").textContent = Math.round(d.CO2) + " ppm";
+  $("voc").textContent = d.VOC.toFixed(2) + " ppm";
+  $("p").textContent = d.P.toFixed(0) + " hPa";
+  const h = d.UP;
+  $("up").textContent = h < 1 ? Math.round(h * 60) + " min" : h < 48 ? h.toFixed(1) + " h" : (h / 24).toFixed(1) + " giorni";
+  const av = $("avviso");
+  if (d.ACC !== "Calibrated") {
+    av.style.display = "block";
+    av.textContent = "Il sensore sta ancora imparando (" + d.ACC + "): IAQ, CO2 e VOC non sono ancora affidabili.";
+  } else av.style.display = "none";
+  $("stato").textContent = (demoTimer ? "Dati finti (prova grafica), " : "Aggiornato alle ") + new Date().toLocaleTimeString("it-IT");
+  storico.push({ t: Date.now(), v: d.IAQ });
+  if (storico.length > 240) storico.shift();
+  disegna();
+}
+
+function disegna() {
+  const svg = $("grafico"), W = 600, H = 150, max = Math.max(250, ...storico.map(p => p.v)) * 1.05;
+  let s = "", y0 = 0;
+  for (const b of BANDE) {
+    const top = Math.min(b[0], max), y1 = H - (top / max) * H;
+    if (y0 < max) s += '<rect x="0" y="' + y1.toFixed(1) + '" width="' + W + '" height="' + (H - (y0 / max) * H - y1).toFixed(1) + '" fill="' + b[2] + '" opacity="0.16"/>';
+    y0 = top; if (b[0] >= max) break;
+  }
+  if (storico.length > 1) {
+    const t0 = storico[0].t, t1 = storico[storico.length - 1].t, span = Math.max(t1 - t0, 1);
+    const pts = storico.map(p => (((p.t - t0) / span) * (W - 8) + 4).toFixed(1) + "," + (H - (p.v / max) * H).toFixed(1)).join(" ");
+    s += '<polyline points="' + pts + '" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>';
+  }
+  svg.innerHTML = s;
+}
+
+function interpreta(testo) {
+  const m = {};
+  for (const [, k, v] of testo.matchAll(/(\w+)=(\S+)/g)) m[k] = v;
+  const n = k => parseFloat(m[k]);
+  if (isNaN(n("IAQ")) || isNaN(n("T"))) throw new Error("risposta non riconosciuta");
+  return { T: n("T"), RH: n("RH"), P: n("P"), IAQ: n("IAQ"), CO2: n("CO2"), VOC: n("VOC"), ACC: m.ACC || "?", UP: n("UP") || 0 };
+}
+
+async function leggi() {
+  try {
+    const val = await caratt.readValue();
+    mostra(interpreta(new TextDecoder().decode(val)));
+    tentativi = 0;
+  } catch (e) {
+    $("stato").textContent = "Errore di lettura: " + e.message;
+  }
+}
+
+async function collega(dev) {
+  $("stato").textContent = "Collego…";
+  const server = await dev.gatt.connect();
+  const servizio = await server.getPrimaryService(SERVIZIO);
+  caratt = await servizio.getCharacteristic(CARATT);
+  clearInterval(timer);
+  await leggi();
+  timer = setInterval(leggi, 5000);
+}
+
+async function riconnetti() {
+  clearInterval(timer);
+  if (!dispositivo) return;
+  tentativi++;
+  const attesa = Math.min(30, 3 * tentativi);
+  $("stato").textContent = "Scollegato, riprovo fra " + attesa + " s…";
+  setTimeout(async () => {
+    try { await collega(dispositivo); } catch (e) { riconnetti(); }
+  }, attesa * 1000);
+}
+
+$("connetti").onclick = async () => {
+  try {
+    stopDemo();
+    dispositivo = await navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: "stanza-aria" }],
+      optionalServices: [SERVIZIO]
+    });
+    dispositivo.addEventListener("gattserverdisconnected", riconnetti);
+    await collega(dispositivo);
+  } catch (e) {
+    $("stato").textContent = "Non collegato: " + e.message;
+  }
+};
+
+function stopDemo() { clearInterval(demoTimer); demoTimer = null; }
+$("demo").onclick = () => {
+  stopDemo(); clearInterval(timer);
+  let v = 90;
+  const tick = () => {
+    v = Math.max(15, Math.min(320, v + (Math.random() - 0.45) * 22));
+    mostra({ T: 20.8, RH: 51.5, P: 932.1, IAQ: v, CO2: 400 + v * 4.6, VOC: v / 30, ACC: "Calibrated", UP: 26.4 });
+  };
+  tick(); demoTimer = setInterval(tick, 700);
+  $("stato").textContent = "Dati finti (prova grafica)";
+};
+if (location.hash === "#demo") $("demo").click();
+</script>
+</body>
+</html>

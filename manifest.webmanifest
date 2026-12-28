@@ -1,0 +1,11 @@
+{
+  "name": "Stanza aria",
+  "short_name": "Stanza aria",
+  "description": "Qualita' dell'aria della stanza via Bluetooth",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f1317",
+  "theme_color": "#1f4fd1",
+  "icons": [{"src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]
+}
