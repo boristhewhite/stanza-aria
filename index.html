@@ -39,6 +39,7 @@ svg{width:100%;height:150px;display:block}
 .via a b{display:block;color:var(--accent)}
 .via a span{color:var(--muted);font-size:.85rem}
 h2{font-size:1rem;margin:0 0 8px}
+.tile{position:relative}.tile .lv{position:absolute;top:10px;right:12px;font-style:normal;font-size:.72rem;font-weight:700;opacity:.85}
 </style>
 </head>
 <body>
@@ -81,6 +82,22 @@ h2{font-size:1rem;margin:0 0 8px}
 <div class="nota">CO2 e VOC sono stime ricavate dal sensore di gas, non misure dirette. L'IAQ è relativo all'ambiente: guarda soprattutto come cambia.</div>
 </main>
 <script>
+// Livelli per CO2 e VOC (stime): azzurro ottimo, verde ok, giallo allerta, arancio mediocre, rosso male, viola pessimo
+const LIV = [["Ottimo","#4fc3f7","#06222f"],["Ok","#8bc34a","#142108"],["Allerta","#ffd54f","#3a2d00"],["Mediocre","#ff9800","#2e1800"],["Male","#e53935","#ffffff"],["Pessimo","#8e24aa","#ffffff"]];
+const SOGLIE_CO2 = [600, 800, 1000, 1500, 2500];   // ppm: sotto 600 ottimo ... oltre 2500 pessimo
+const SOGLIE_VOC = [0.5, 1, 2, 3.5, 10];           // ppm eq.: scelte pratiche, non esiste una scala ufficiale
+function colora(id, v, soglie) {
+  const tile = document.getElementById(id).parentElement;
+  let i = soglie.findIndex(s => v < s); if (i < 0) i = soglie.length;
+  const l = LIV[i];
+  tile.style.background = l[1]; tile.style.color = l[2]; tile.style.borderColor = l[1];
+  tile.querySelector("span").style.color = l[2];
+  tile.title = l[0];
+  let tag = tile.querySelector(".lv");
+  if (!tag) { tag = document.createElement("em"); tag.className = "lv"; tile.appendChild(tag); }
+  tag.textContent = l[0];
+}
+
 const SERVIZIO = "8f1c0001-6a3d-4c2e-9b7a-5d4e3c2b1a00";
 const CARATT = "8f1c0002-6a3d-4c2e-9b7a-5d4e3c2b1a00";
 const BANDE = [
@@ -108,6 +125,7 @@ function mostra(d) {
   $("rh").textContent = d.RH.toFixed(0) + " %";
   $("co2").textContent = Math.round(d.CO2) + " ppm";
   $("voc").textContent = d.VOC.toFixed(2) + " ppm";
+  colora("co2", d.CO2, SOGLIE_CO2); colora("voc", d.VOC, SOGLIE_VOC);
   $("p").textContent = d.P.toFixed(0) + " hPa";
   const h = d.UP;
   $("up").textContent = h < 1 ? Math.round(h * 60) + " min" : h < 48 ? h.toFixed(1) + " h" : (h / 24).toFixed(1) + " giorni";
