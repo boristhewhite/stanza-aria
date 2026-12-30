@@ -34,11 +34,26 @@ button.sec{background:transparent;color:var(--accent);border:1px solid var(--lin
 svg{width:100%;height:150px;display:block}
 .nota{color:var(--muted);font-size:.82rem;margin-top:8px}
 #nosupporto{display:none;background:var(--warnbg);color:var(--warn);border-radius:10px;padding:12px;margin-bottom:12px}
+.via{display:grid;gap:8px;margin-bottom:12px}
+.via a{display:block;text-decoration:none;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;color:var(--ink)}
+.via a b{display:block;color:var(--accent)}
+.via a span{color:var(--muted);font-size:.85rem}
+h2{font-size:1rem;margin:0 0 8px}
 </style>
 </head>
 <body>
 <main>
 <h1>Stanza aria</h1>
+<div class="card" id="scelta">
+<h2>Come ti colleghi?</h2>
+<div class="via">
+  <a href="http://stanza-aria.local/" id="via-wifi"><b>1. Wi-Fi di casa</b><span>Se il router è acceso. Apre la pagina dell'Atom. Se non si apre, prova l'indirizzo 192.168.1.91.</span></a>
+  <a href="http://192.168.4.1/" id="via-ap"><b>2. Rete dell'Atom</b><span>Router spento: prima collegati al Wi-Fi "stanza-aria-fallback" (può servire qualche ora dopo che il router si spegne), poi tocca qui.</span></a>
+  <a href="#bt"><b>3. Bluetooth</b><span>Sempre disponibile da vicino. Usa i pulsanti qui sotto.</span></a>
+</div>
+<div class="nota">I primi due aprono la pagina interna dell'Atom: il browser non permette a questa pagina di leggere direttamente da una rete di casa, perché questa è su https e l'Atom su http.</div>
+</div>
+<div id="bt"></div>
 <div id="nosupporto">Questo browser non supporta il Bluetooth web. Usa Chrome o Edge su Android, Windows o Linux (non funziona su iPhone).</div>
 <div class="bar">
   <button id="connetti">Collega l'Atom</button>
